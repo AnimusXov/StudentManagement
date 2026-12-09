@@ -1,82 +1,82 @@
 package com.lh.student.service;
 
+import com.lh.student.dto.StudentUpdateRequest;
+import com.lh.student.exception.EmailTakenException;
+import com.lh.student.exception.StudentNotFoundException;
 import com.lh.student.model.Student;
 import com.lh.student.repository.StudentRepository;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
-
 import org.springframework.transaction.annotation.Transactional;
-import java.time.LocalDate;
+
 import java.util.List;
-import java.util.Objects;
-import java.util.Optional;
-
-
-
 
 @Service
-public class StudentService{
-	
+@Transactional(readOnly = true)
+public class StudentService {
+
 	private final StudentRepository studentRepository;
-	
-	@Autowired
-	public StudentService( StudentRepository studentRepository ){this.studentRepository = studentRepository;}
-	
-	public List<Student> getStudentList(){
-		return studentRepository.findAll();
+
+	public StudentService(StudentRepository studentRepository) {
+		this.studentRepository = studentRepository;
 	}
-	
-	public void addNewStudent(Student student){
-		Optional<Student> studentByEmail =
-				studentRepository.findStudentByEmail(student.getEmail());
-		if(studentByEmail.isPresent()){
-			throw new IllegalStateException("E-mail taken");
-		}
-		studentRepository.save(student);
+
+	public List<Student> getStudentList() {
+		return studentRepository.findAll(Sort.by("id"));
 	}
-	public Optional<Student> getStudent( Long studentId){
-		return studentRepository.findById(studentId);
+
+	public Student getStudent(Long studentId) {
+		return studentRepository.findById(studentId)
+				.orElseThrow(() -> new StudentNotFoundException(studentId));
 	}
-	
+
 	@Transactional
-	public void updateStudent( Long studentId,Student updatedStudent ){
-		Student student = studentRepository.findById(studentId).orElseThrow(
-				() ->new IllegalStateException("Student with id " + studentId + " does not exist"));
-		if ( updatedStudent.getName().length() > 0 && !Objects.equals(student.getName(), updatedStudent.getName()) ){
-			student.setName(updatedStudent.getName());
+	public Student addNewStudent(Student student) {
+		student.setId(null);
+		if (studentRepository.existsByEmail(student.getEmail())) {
+			throw new EmailTakenException(student.getEmail());
 		}
-		if ( updatedStudent.getSurname().length() > 0 && !Objects.equals(student.getSurname(),updatedStudent.getSurname())){
-			student.setSurname(updatedStudent.getSurname());
-		}
-		if ( updatedStudent.getEmail().length() > 0 && !Objects.equals(student.getEmail(),updatedStudent.getEmail())){
-			Optional<Student> studentOptional = studentRepository.findStudentByEmail(updatedStudent.getEmail());
-			if(studentOptional.isPresent()){
-				throw new IllegalStateException("E-mail taken");
-			}
-		if (!Objects.equals(student.getDob(),updatedStudent.getDob())){
-			student.setDob(updatedStudent.getDob());
-		}
-		
-			student.setEmail(updatedStudent.getEmail());
-		}
-		
+		return studentRepository.save(student);
 	}
 
+	/**
+	 * Partially updates a student. Only non-null fields of the request are applied.
+	 */
+	@Transactional
+	public Student updateStudent(Long studentId, StudentUpdateRequest update) {
+		Student student = getStudent(studentId);
 
-	public void deleteStudent( Long studentId ){
-		boolean exists = studentRepository.existsById(studentId);
-		if(!exists){
-			throw new IllegalStateException("Student with id " + studentId + " does not exist");
+		if (update.name() != null) {
+			student.setName(update.name());
+		}
+		if (update.surname() != null) {
+			student.setSurname(update.surname());
+		}
+		if (update.dob() != null) {
+			student.setDob(update.dob());
+		}
+		if (update.email() != null && !update.email().equals(student.getEmail())) {
+			if (studentRepository.existsByEmail(update.email())) {
+				throw new EmailTakenException(update.email());
+			}
+			student.setEmail(update.email());
+		}
+		return student;
+	}
+
+	@Transactional
+	public void deleteStudent(Long studentId) {
+		if (!studentRepository.existsById(studentId)) {
+			throw new StudentNotFoundException(studentId);
 		}
 		studentRepository.deleteById(studentId);
 	}
 
-    public void deleteStudents(){
-		boolean exists = studentRepository.existsById(1L);
-	if(!exists){
-		throw new IllegalStateException("No students exist");
+	/**
+	 * Removes all students. Succeeds even when there is nothing to delete.
+	 */
+	@Transactional
+	public void deleteStudents() {
+		studentRepository.deleteAllInBatch();
 	}
-	studentRepository.deleteAll();
-	
-}
 }
