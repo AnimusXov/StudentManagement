@@ -3,7 +3,7 @@ package com.lh.student.model;
 import lombok.*;
 import org.hibernate.annotations.Formula;
 
-import javax.persistence.*;
+import jakarta.persistence.*;
 import java.time.LocalDate;
 import java.time.Period;
 
